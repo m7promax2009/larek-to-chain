@@ -4,7 +4,7 @@
 
 Тестовое задание, вариант 5 «От ларька до торговой сети».
 
-- **Живая версия:** см. ссылку в описании репозитория
+- **Живая версия:** https://larek-to-chain.vercel.app
 - **Скриншоты:** [`docs/screenshots/`](docs/screenshots)
 - **История работы с AI:** [`docs/ai-history.md`](docs/ai-history.md)
 

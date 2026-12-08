@@ -377,7 +377,9 @@ export const observedDemand = (
   storeId: string,
 ): Record<string, number> => {
   const out: Record<string, number> = {};
-  for (const op of ops) {
+  // Ops are appended in day order: walk back from the end and stop at the previous day.
+  for (let k = ops.length - 1; k >= 0 && ops[k].day >= day; k--) {
+    const op = ops[k];
     if (
       op.day !== day ||
       op.storeId !== storeId ||

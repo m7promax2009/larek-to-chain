@@ -222,7 +222,7 @@ export function ShopTab({ game, store, act }: Props) {
           автоматизации.
         </p>
       </section>
-      <ProductsTable game={game} store={store} act={act} />
+      <ProductsTable key={store.id} game={game} store={store} act={act} />
     </div>
   );
 }

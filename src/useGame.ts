@@ -24,7 +24,17 @@ const isGameState = (v: unknown): v is GameState => {
     g.stores.length > 0 &&
     Array.isArray(g.ops) &&
     Array.isArray(g.rules) &&
-    typeof g.adaptation?.forecast === "object"
+    Number.isInteger(g.stage) &&
+    Number.isInteger(g.ownerPocket) &&
+    Number.isInteger(g.nextOpId) &&
+    Number.isInteger(g.nextRuleId) &&
+    Array.isArray(g.adaptation?.log) &&
+    g.stores.every(
+      (s) =>
+        typeof s?.stock === "object" &&
+        typeof s.prices === "object" &&
+        typeof g.adaptation?.forecast?.[s.id] === "object",
+    )
   );
 };
 

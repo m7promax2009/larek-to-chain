@@ -362,3 +362,115 @@ Shaxsiy ma'lumot chiqmadi. Yana bir nechta nom (loyiha nomlari) borligini tekshi
 - 🔧 `Bash` Scan exported history for private project names
 
 - 🔧 `Bash` Merge consecutive assistant turns, re-export history
+
+Tarix o'qiladigan holatda. Endi git, GitHub (public repo, tekshiruvchilar uchun shart) va Vercel deploy:
+
+- 🔧 `Bash` List project root and gitignore
+
+- 🔧 `Bash` Lint, init git repo and stage files
+
+- 🔧 `Bash` Check CodeRabbit CLI and make initial commit
+
+CodeRabbit bilan review qilaman (sening qoidang bo'yicha):
+
+- 🔧 `Bash` Run CodeRabbit agent review on project
+
+- 🔧 `Bash` Show CodeRabbit review options
+
+- 🔧 `Bash` Add empty root commit so review has a base
+
+- 🔧 `Bash` Add empty root commit so review has a base
+
+Cherry-pick ishchi fayllar tufayli to'xtadi (fayllar joyida). Commit'ni boshqa usulda qayta yarataman:
+
+- 🔧 `Bash` Recreate feature commit on top of empty root
+
+- 🔧 `Bash` Recreate feature commit on top of empty root
+
+- 🔧 `Bash` Run CodeRabbit review on the feature commit
+
+Review fonda ishlayapti. Shu vaqtda Vercel'ga deploy qilaman:
+
+- 🔧 `Bash` Deploy production build to Vercel
+
+- 🔧 `Bash` Get Vercel deploy URL and CodeRabbit output
+
+- 🔧 `Agent` Review shop game code
+
+- 🔧 `Bash` Check deployed site is publicly reachable
+
+Sayt hammaga ochiq (200). GitHub repo yarataman:
+
+- 🔧 `Bash` Create public GitHub repo and push
+
+- 🔧 `Edit` ~/Desktop/larek-to-chain/README.md
+
+Review agenti natijasini kutyapman. U kelgach, topilgan xatolarni tuzataman va yakuniy push qilaman.
+
+- 🔧 `ScheduleWakeup` 
+
+Kutyapman: code-review agenti hali ishlayapti. Natija kelishi bilan xatolarni tuzataman, so'ng yakuniy versiyani push va deploy qilaman.
+
+---
+
+## 👤 Кандидат
+
+<task-notification>
+<task-id>ae13cb4f3166aa10f</task-id>
+<tool-use-id>toolu_01H71u44ckZ8BqRhQGJL4jS8</tool-use-id>
+<output-file><scratchpad>
+<status>completed</status>
+<summary>Agent "Review shop game code" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Nothing critical or high. Every invariant you listed holds in the code I read, and I found no stale-state bug in `act`. I read the files and traced them; I did not run the game or the tests.
+
+**What I checked and found correct**
+- **Orders:** `orderInto` rejects whole when cash is short, and logs a `rejected_order`.
+- **Sales:** `serveBasket` caps each sale at stock and records the rest as `lost_sale`.
+- **Withdrawals:** they go to `ownerPocket` and are excluded from `result`.
+- **Reconcile:** `reconcile()` rebuilds cash, pocket and stock from ops alone and matches state, including the stock chains.
+- **Adaptation:** the forecast only feeds `runAutomation`. `resetAdaptation` touches nothing else.
+- **`act`:** each click is a discrete event, so React re-renders between clicks and the next `act` sees the new `game`. No effect or timer holds an old `act`.
+- **Keys and hooks:** list keys are fine, and hook order is fine despite the early return in `AutomationTab`.
+- **Poisson:** the sampler is correct.
+
+**Findings, all medium**
+
+1. `src/ui/ShopTab.tsx:27-28, 85-86, 106`
+   - **Scenario:** the price and quantity drafts are keyed only by `sku`, and `ProductsTable` is not keyed by store. Type a price in the market store, switch to a second store, and the draft still shows there. Pressing ✓ applies the market's price to the other store, which has a different `store.prices`.
+   - **Fix:** render `&lt;ProductsTable key={store.id} …/&gt;` at `ShopTab.tsx:225`.
+
+2. `src/engine/engine.ts:374-390`, called from `:395`
+   - **Scenario:** `observedDemand` scans every op for every store on every simulated day. Ops grow as the simulation runs. On a long game (say 100k or more ops), "Simulate 365 days" with 4 stores does hundreds of millions of iterations and freezes the UI for seconds.
+   - **Fix:** iterate `ops` backwards and `break` once `op.day &lt; day`. Ops are appended in day order, so this is safe.
+
+3. `src/useGame.ts:16-29`
+   - **Scenario:** `isGameState` only checks the top level. A save that passes but lacks `adaptation.forecast[storeId]`, a stock or price entry, `ownerPocket` or `nextOpId` crashes on render. `ShopTab.tsx:84` calls `.toFixed` on `undefined`. There is no error boundary, so the page goes blank and the broken save stays in IndexedDB.
+   - **Fix:** validate with a Zod schema that covers `ownerPocket`, `nextOpId`, `stage`, and the per-store forecast, stock and price records. Also wrap the app in an error boundary that offers to reset.
+
+4. `src/App.tsx:85`
+   - **Scenario:** `loadError ?? saveError` shows only the load error once one exists. If storage is unavailable at load, the later "Не удалось сохранить" message never appears, even though it matters more at that point.
+   - **Fix:** render both messages.
+
+I also noted these without a separate finding:
+- Manual `serveCustomer` sales on day D are counted in that day's forecast update. Closing the day then adds simulated demand on top. This is arguably intended.
+- `upgradeStage` to stage 2 adds a second store for free, and only the `cash` threshold is checked. Both look intentional.
+
+Verdict: no blockers.
+
+I did not run `engine.test.ts`, check CSS or `format.ts`, or look at `catalog.ts` beyond the constants.</result>
+<usage><subagent_tokens>76546</subagent_tokens><tool_uses>5</tool_uses><duration_ms>82303</duration_ms></usage>
+</task-notification>
+
+**🤖 Claude:**
+
+
+Review: kritik xato yo'q, 4 ta o'rtacha topilma. Hammasini tuzataman.
+
+- 🔧 `Bash` Locate code for review fixes
+
+- 🔧 `Bash` Apply review fixes, rebuild and retest
+
+Tuzatishlar tayyor, build va 10/10 test o'tdi. Tarixni yangilab, commit/push/deploy qilaman:
+
+- 🔧 `Bash` Re-export history, commit, push, redeploy

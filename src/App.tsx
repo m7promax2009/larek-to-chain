@@ -81,9 +81,8 @@ export function App() {
         </dl>
       </header>
 
-      {(loadError || saveError) && (
-        <div className="banner banner--bad">{loadError ?? saveError}</div>
-      )}
+      {loadError && <div className="banner banner--bad">{loadError}</div>}
+      {saveError && <div className="banner banner--bad">{saveError}</div>}
       {game.cash < 0 && (
         <div className="banner banner--bad">
           Касса в минусе: аренда списана в долг. Заказы невозможны, пока продажи
