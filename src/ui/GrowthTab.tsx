@@ -1,10 +1,15 @@
 import { NEW_STORE_COST, STAGES } from "../engine/catalog";
-import { openStore, totalRevenue, upgradeStage } from "../engine/engine";
+import { canPrestige, empireValue, openStore, totalRevenue, upgradeStage } from "../engine/engine";
 import type { GameState } from "../engine/types";
-import type { GameApi } from "../useGame";
+import type { GameApi, HallEntry } from "../useGame";
 import { money } from "./format";
 
-type Props = { game: GameState; act: GameApi["act"] };
+type Props = {
+  game: GameState;
+  act: GameApi["act"];
+  hall: HallEntry[];
+  onPrestige: () => void;
+};
 
 function Progress({
   label,
@@ -34,7 +39,7 @@ function Progress({
   );
 }
 
-export function GrowthTab({ game, act }: Props) {
+export function GrowthTab({ game, act, hall, onPrestige }: Props) {
   const revenue = totalRevenue(game.ops);
   const stage = STAGES[game.stage];
   return (
@@ -109,6 +114,46 @@ export function GrowthTab({ game, act }: Props) {
           </button>
         </div>
       )}
+      <div className="prestige">
+        <h3>👑 Продать империю (престиж {game.prestige})</h3>
+        <p className="muted">
+          На этапе «Торговая сеть» с 3+ точками можно продать всё за{" "}
+          <b>{money(empireValue(game))}</b> (касса + товар по опту + половина вложений) и начать заново:
+          +50% стартовых денег и +5% покупателей за каждый уровень престижа.
+        </p>
+        <button
+          className="btn btn--neon"
+          disabled={!canPrestige(game)}
+          onClick={() => {
+            if (window.confirm("Продать империю и начать с ларька с бонусом престижа?")) onPrestige();
+          }}
+        >
+          Продать империю
+        </button>
+        {hall.length > 0 && (
+          <table className="hall">
+            <caption>Лучшие империи в этом браузере</caption>
+            <thead>
+              <tr>
+                <th>Дата</th>
+                <th className="num">Стоимость</th>
+                <th className="num">День</th>
+                <th className="num">Точек</th>
+              </tr>
+            </thead>
+            <tbody>
+              {hall.map((h) => (
+                <tr key={h.at}>
+                  <td>{new Date(h.at).toLocaleDateString("ru-RU")}</td>
+                  <td className="num">{money(h.value)}</td>
+                  <td className="num">{h.day}</td>
+                  <td className="num">{h.stores}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
       <p className="hint">
         Зачем расти: больше покупателей и товаров дают больше выручки, но аренда
         и склад тоже растут. Без автоматизации сеть трудно держать заполненной

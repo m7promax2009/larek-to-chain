@@ -1,111 +1,90 @@
-import { useEffect, useRef, useState } from "react";
-import { availableProducts } from "../engine/engine";
+import { Component, lazy, Suspense, type ReactNode } from "react";
 import { STAGES } from "../engine/catalog";
+import { availableProducts, capacityOf } from "../engine/core";
 import type { GameState, Store } from "../engine/types";
+import type { WorldProps } from "./World3D";
 
-interface Walker {
-  id: number;
-  face: string;
-  bag: string;
-  delay: number;
+// three.js is ~700 KB: load it after the first paint so the tables are usable right away.
+const World3D = lazy(() => import("./World3D"));
+
+const hasWebGL = (): boolean => {
+  try {
+    const c = document.createElement("canvas");
+    return !!(c.getContext("webgl2") ?? c.getContext("webgl"));
+  } catch {
+    return false;
+  }
+};
+
+const WEBGL = typeof document !== "undefined" && hasWebGL();
+
+/** Error boundaries still have to be class components in React 19. */
+class Boundary extends Component<
+  { fallback: ReactNode; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+  render(): ReactNode {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
 }
 
-const FACES = ["🧑", "👩", "👨", "🧓", "👵", "🧒", "👩‍🦱", "👨‍🦰"];
-const MAX_WALKERS = 8;
-
-interface SceneProps {
-  game: GameState;
-  store: Store;
-}
-
-/** Visual world: the storefront changes with the stage, shelves show stock, customers walk in for every new sale. */
-export function Scene({ game, store }: SceneProps) {
-  const stage = STAGES[game.stage];
-  const cap = stage.capacityPerSku;
-  const lastSeen = useRef(game.nextOpId);
-  const [walkers, setWalkers] = useState<Walker[]>([]);
-
-  useEffect(() => {
-    const fresh = game.ops.filter(
-      (o) =>
-        o.id >= lastSeen.current &&
-        o.storeId === store.id &&
-        (o.type === "sale" || o.type === "lost_sale"),
-    );
-    lastSeen.current = game.nextOpId;
-    if (!fresh.length) return;
-    const shown = fresh.slice(-MAX_WALKERS).map((o, i) => ({
-      id: o.id,
-      face: FACES[o.id % FACES.length],
-      bag: o.type === "sale" ? "🛍️" : "😕",
-      delay: i * 0.35,
-    }));
-    setWalkers(shown);
-    const t = setTimeout(() => setWalkers([]), 2600 + shown.length * 350);
-    return () => clearTimeout(t);
-  }, [game.nextOpId, game.ops, store.id]);
-
+/** No WebGL (old phone, disabled GPU): the same information as flat shelves. */
+function Flat({ game, store }: { game: GameState; store: Store }) {
+  const cap = capacityOf(game.stage, store);
   return (
-    <div
-      className={`scene scene--s${game.stage}`}
-      aria-label={`Вид точки: ${store.name}`}
-    >
-      <div className="scene__sky">
-        <span className="scene__day">День {game.day}</span>
-        {game.stores.length > 1 && (
-          <div className="scene__skyline" aria-hidden>
-            {game.stores.map((s) => (
-              <span
-                key={s.id}
-                className={s.id === store.id ? "is-active" : ""}
-                title={s.name}
-              >
-                🏬
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-      <div className="building">
-        <div className="building__sign">
-          {stage.icon} {store.name} <small>· {store.district}</small>
-        </div>
-        <div className="building__awning" aria-hidden />
-        <div className="shelves">
-          {availableProducts(game.stage).map((p) => {
-            const n = store.stock[p.sku] ?? 0;
-            const pct = Math.round((n / cap) * 100);
-            return (
-              <div
-                key={p.sku}
-                className={`shelf ${n === 0 ? "is-empty" : pct < 25 ? "is-low" : ""}`}
-                title={`${p.name}: ${n} из ${cap}`}
-              >
-                <span className="shelf__emoji">{p.emoji}</span>
-                <span className="shelf__bar">
-                  <i style={{ width: `${pct}%` }} />
-                </span>
-                <span className="shelf__n">{n}</span>
-              </div>
-            );
-          })}
-        </div>
-        <div className="counter" aria-hidden>
-          🧑‍💼
-        </div>
-      </div>
-      <div className="street" aria-hidden>
-        {walkers.map((w) => (
-          <span
-            key={w.id}
-            className="walker"
-            style={{ animationDelay: `${w.delay}s` }}
-          >
-            {w.face}
-            <b>{w.bag}</b>
-          </span>
-        ))}
+    <div className="flat-scene">
+      <p className="flat-scene__title">
+        {STAGES[game.stage].icon} {store.name} · {store.district}
+      </p>
+      <div className="flat-scene__shelves">
+        {availableProducts(game.stage).map((p) => {
+          const n = store.stock[p.sku] ?? 0;
+          return (
+            <div
+              key={p.sku}
+              className={`flat-shelf ${n === 0 ? "is-empty" : ""}`}
+              title={`${p.name}: ${n} из ${cap}`}
+            >
+              <span>{p.emoji}</span>
+              <i
+                style={{
+                  transform: `scaleX(${Math.min(1, n / cap)})`,
+                  background: p.color,
+                }}
+              />
+              <b>{n}</b>
+            </div>
+          );
+        })}
       </div>
     </div>
+  );
+}
+
+export function Scene(props: WorldProps & { children?: ReactNode }) {
+  const { game, store, children } = props;
+  const flat = <Flat game={game} store={store} />;
+  return (
+    <section
+      className="scene"
+      aria-label={`Вид точки «${store.name}». Покупатели приходят, полки показывают остатки.`}
+    >
+      {WEBGL ? (
+        <Boundary fallback={flat}>
+          <Suspense
+            fallback={<div className="scene__loading">Строим квартал…</div>}
+          >
+            <World3D {...props} />
+          </Suspense>
+        </Boundary>
+      ) : (
+        flat
+      )}
+      {children}
+    </section>
   );
 }

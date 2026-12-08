@@ -93,7 +93,9 @@ export function FinanceTab({ game, act }: Props) {
                 <th className="num">Выручка</th>
                 <th className="num">Закупки</th>
                 <th className="num">Аренда</th>
-                <th className="num">Расширение</th>
+                <th className="num">Вложения</th>
+                <th className="num">Штрафы</th>
+                <th className="num">Призы</th>
                 <th className="num">Результат</th>
               </tr>
             </thead>
@@ -106,7 +108,9 @@ export function FinanceTab({ game, act }: Props) {
                     <td className="num pos">{money(t.revenue)}</td>
                     <td className="num neg">{money(t.purchases)}</td>
                     <td className="num neg">{money(t.rent)}</td>
-                    <td className="num neg">{money(t.expansion)}</td>
+                    <td className="num neg">{money(t.expansion + t.upgrades)}</td>
+                    <td className="num neg">{money(t.fines)}</td>
+                    <td className="num pos">{money(t.rewards)}</td>
                     <td className={`num ${t.result >= 0 ? "pos" : "neg"}`}>
                       {money(t.result)}
                     </td>
@@ -120,7 +124,9 @@ export function FinanceTab({ game, act }: Props) {
                 <td className="num pos">{money(all.revenue)}</td>
                 <td className="num neg">{money(all.purchases)}</td>
                 <td className="num neg">{money(all.rent)}</td>
-                <td className="num neg">{money(all.expansion)}</td>
+                <td className="num neg">{money(all.expansion + all.upgrades)}</td>
+                    <td className="num neg">{money(all.fines)}</td>
+                    <td className="num pos">{money(all.rewards)}</td>
                 <td className={`num ${all.result >= 0 ? "pos" : "neg"}`}>
                   {money(all.result)}
                 </td>
@@ -129,7 +135,7 @@ export function FinanceTab({ game, act }: Props) {
           </table>
         </div>
         <p className="hint">
-          <b>Результат = выручка − закупки − аренда − расширение</b> (кассовый
+          <b>Результат = выручка + призы − закупки − аренда − вложения (расширение и улучшения) − штрафы</b> (кассовый
           метод: закупка считается расходом в момент оплаты). Деньги, которые
           забрал владелец, — не расход магазина и в результат не входят.
           Упущенный спрос в деньгах не учитывается — он виден в «Операциях».
@@ -225,8 +231,10 @@ export function FinanceTab({ game, act }: Props) {
             </ul>
           )}
           <p className="hint">
-            Формула кассы: стартовые 300 000 + продажи − закупки − аренда −
-            расширение − изъятия владельца.
+            Формула кассы: стартовые {money(game.startCash)} + продажи + призы −
+            закупки − аренда − расширение − улучшения − штрафы − изъятия
+            владельца. Проверяется двумя способами: суммой всех операций и
+            суммой по статьям отчёта — {rec.cashByCategories === game.cash ? "совпадает" : "НЕ совпадает"}.
           </p>
         </section>
       </div>

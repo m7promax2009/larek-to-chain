@@ -143,7 +143,13 @@ export function OpsTab({ game }: Props) {
           Аренда <b className="neg">{money(sum.rent)}</b>
         </span>
         <span>
-          Расширение <b className="neg">{money(sum.expansion)}</b>
+          Вложения <b className="neg">{money(sum.expansion + sum.upgrades)}</b>
+        </span>
+        <span>
+          Штрафы <b className="neg">{money(sum.fines)}</b>
+        </span>
+        <span>
+          Призы <b className="pos">{money(sum.rewards)}</b>
         </span>
         <span>
           Результат{" "}
@@ -195,7 +201,10 @@ export function OpsTab({ game }: Props) {
                 </td>
                 <td className="num">{money(o.cashAfter)}</td>
                 <td>{CAUSE_LABEL[o.cause]}</td>
-                <td className="note">{o.note}</td>
+                <td className="note">
+                  {o.note}
+                  {o.quote && <i className="quote"> «{o.quote}»</i>}
+                </td>
               </tr>
             ))}
             {!rows.length && (

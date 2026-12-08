@@ -1,16 +1,8 @@
 import { useState } from "react";
-import { STAGES } from "../engine/catalog";
-import {
-  availableProducts,
-  orderGoods,
-  restockAll,
-  serveCustomer,
-  setPrice,
-  simulateDays,
-} from "../engine/engine";
+import { capacityOf, orderGoods, setPrice, wholesalePrice, availableProducts } from "../engine/engine";
+import { priceSwing } from "../engine/market";
 import type { GameState, Store } from "../engine/types";
 import type { GameApi } from "../useGame";
-import { Scene } from "./Scene";
 import { money } from "./format";
 
 type Props = {
@@ -26,7 +18,7 @@ function ProductsTable({ game, store, act }: Props) {
   const [filter, setFilter] = useState<StockFilter>("all");
   const [qty, setQty] = useState<Record<string, string>>({});
   const [price, setPriceDraft] = useState<Record<string, string>>({});
-  const cap = STAGES[game.stage].capacityPerSku;
+  const cap = capacityOf(game.stage, store);
   const rows = availableProducts(game.stage).filter((p) => {
     const n = store.stock[p.sku];
     if (query && !p.name.toLowerCase().includes(query.toLowerCase()))
@@ -36,7 +28,7 @@ function ProductsTable({ game, store, act }: Props) {
     return true;
   });
   const stockValue = availableProducts(game.stage).reduce(
-    (s, p) => s + store.stock[p.sku] * p.buyPrice,
+    (s, p) => s + store.stock[p.sku] * wholesalePrice(game, p.sku),
     0,
   );
 
@@ -45,7 +37,7 @@ function ProductsTable({ game, store, act }: Props) {
       <header className="panel__head">
         <h2>Товары и остатки</h2>
         <span className="muted">
-          Товар на складе по закупочной цене: {money(stockValue)}
+          Товар на складе по сегодняшнему опту: {money(stockValue)}
         </span>
       </header>
       <div className="toolbar">
@@ -72,7 +64,7 @@ function ProductsTable({ game, store, act }: Props) {
             <tr>
               <th>Товар</th>
               <th className="num">Остаток</th>
-              <th className="num">Закупка</th>
+              <th className="num">Опт сегодня</th>
               <th>Цена продажи</th>
               <th className="num">Прогноз/день</th>
               <th>Заказать</th>
@@ -84,6 +76,8 @@ function ProductsTable({ game, store, act }: Props) {
               const forecast = game.adaptation.forecast[store.id][p.sku];
               const q = qty[p.sku] ?? "10";
               const pr = price[p.sku] ?? String(store.prices[p.sku]);
+              const unit = wholesalePrice(game, p.sku);
+              const swing = priceSwing(game, p.sku);
               return (
                 <tr
                   key={p.sku}
@@ -97,7 +91,15 @@ function ProductsTable({ game, store, act }: Props) {
                   <td className="num">
                     {n} <span className="muted">/ {cap}</span>
                   </td>
-                  <td className="num">{money(p.buyPrice)}</td>
+                  <td className="num">
+                    {money(unit)}
+                    {Math.abs(swing) >= 0.05 && (
+                      <span className={`swing ${swing < 0 ? "pos" : "neg"}`}>
+                        {swing > 0 ? "▲" : "▼"}
+                        {Math.abs(Math.round(swing * 100))}%
+                      </span>
+                    )}
+                  </td>
                   <td>
                     <form
                       className="inline-form"
@@ -144,7 +146,7 @@ function ProductsTable({ game, store, act }: Props) {
                         aria-label={`Количество ${p.name}`}
                       />
                       <button type="submit" className="btn btn--small">
-                        −{money(Math.max(0, Number(q) || 0) * p.buyPrice)}
+                        −{money(Math.max(0, Number(q) || 0) * unit)}
                       </button>
                     </form>
                   </td>
@@ -162,67 +164,16 @@ function ProductsTable({ game, store, act }: Props) {
         </table>
       </div>
       <p className="hint">
-        Продажа уменьшает остаток и увеличивает кассу. Если денег на заказ не
-        хватает — заказ отклоняется целиком (без частичной покупки) и попадает в
-        журнал как «Заказ отклонён». Цена выше базовой снижает спрос.
+        Продажа уменьшает остаток и увеличивает кассу; продать больше, чем есть
+        на полке, нельзя — покупатель уходит, это «Упущенный спрос». Если денег
+        на заказ не хватает, заказ отклоняется целиком (без частичной покупки) и
+        попадает в журнал как «Заказ отклонён». Цена выше базовой отпугивает
+        бухгалтеров и мам, дедушке почти всё равно.
       </p>
     </section>
   );
 }
 
 export function ShopTab({ game, store, act }: Props) {
-  const [days, setDays] = useState("7");
-  return (
-    <div className="shop-grid">
-      <Scene game={game} store={store} />
-      <section className="panel actions">
-        <h2>Действия дня</h2>
-        <button
-          className="btn btn--big"
-          onClick={() => act((g) => serveCustomer(g, store.id))}
-        >
-          🧍 Обслужить покупателя
-        </button>
-        <button
-          className="btn btn--big btn--alt"
-          onClick={() => act((g) => restockAll(g, store.id))}
-        >
-          🚚 Заполнить склад
-        </button>
-        <button
-          className="btn btn--big btn--dark"
-          onClick={() => act((g) => simulateDays(g, 1))}
-        >
-          🌙 Закрыть день {game.day}
-        </button>
-        <form
-          className="sim-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            act((g) => simulateDays(g, Number(days)));
-          }}
-        >
-          <label>
-            Прожить дней
-            <input
-              type="number"
-              min={1}
-              max={365}
-              value={days}
-              onChange={(e) => setDays(e.target.value)}
-            />
-          </label>
-          <button type="submit" className="btn">
-            ⏩ Симулировать
-          </button>
-        </form>
-        <p className="hint">
-          «Закрыть день»: приходят покупатели всех точек, списывается аренда,
-          прогноз спроса обучается на дне, утром срабатывают правила
-          автоматизации.
-        </p>
-      </section>
-      <ProductsTable key={store.id} game={game} store={store} act={act} />
-    </div>
-  );
+  return <ProductsTable key={store.id} game={game} store={store} act={act} />;
 }

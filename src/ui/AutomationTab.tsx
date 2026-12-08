@@ -8,12 +8,12 @@ import { money } from "./format";
 type Props = {
   game: GameState;
   act: GameApi["act"];
-  replace: GameApi["replace"];
+  update: GameApi["update"];
 };
 
 const RECENT = 15;
 
-export function AutomationTab({ game, act, replace }: Props) {
+export function AutomationTab({ game, act, update }: Props) {
   const [storeId, setStoreId] = useState("all");
   const [sku, setSku] = useState("all");
   const [threshold, setThreshold] = useState("10");
@@ -139,10 +139,10 @@ export function AutomationTab({ game, act, replace }: Props) {
                 <button
                   className="btn btn--ghost"
                   onClick={() =>
-                    replace(
+                    update((g) =>
                       updateRules(
-                        game,
-                        game.rules.map((x) =>
+                        g,
+                        g.rules.map((x) =>
                           x.id === r.id ? { ...x, enabled: !x.enabled } : x,
                         ),
                       ),
@@ -154,10 +154,10 @@ export function AutomationTab({ game, act, replace }: Props) {
                 <button
                   className="btn btn--ghost"
                   onClick={() =>
-                    replace(
+                    update((g) =>
                       updateRules(
-                        game,
-                        game.rules.filter((x) => x.id !== r.id),
+                        g,
+                        g.rules.filter((x) => x.id !== r.id),
                       ),
                     )
                   }
