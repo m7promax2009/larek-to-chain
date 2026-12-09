@@ -78,9 +78,15 @@ export function PartnerPanel({ game, act }: Props) {
   const logRef = useRef<HTMLOListElement>(null);
   const gameRef = useRef(game);
   const lastRun = useRef({ day: -1, at: 0 });
+  const abort = useRef(new AbortController());
   useEffect(() => {
     gameRef.current = game;
   }, [game]);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    abort.current = ctrl;
+    return () => ctrl.abort();
+  }, []);
 
   const push = (m: Omit<Message, "id">): void => {
     setMessages((list) => [...list.slice(-30), { ...m, id: nextId.current++ }]);
@@ -103,8 +109,11 @@ export function PartnerPanel({ game, act }: Props) {
     if (shown) push({ from: "me", text: shown });
     setBusy(true);
     lastRun.current = { day: gameRef.current.day, at: Date.now() };
-    runAgent(task, { getState: () => gameRef.current, act, onStep })
+    runAgent(task, { getState: () => gameRef.current, act, onStep, signal: abort.current.signal })
       .catch((e: unknown) => {
+        if (abort.current.signal.aborted) return;
+        // Autopilot must not retry into a dead endpoint every day.
+        setAutopilot(false);
         const why = e instanceof Error ? e.message : "ошибка";
         push({ from: "partner", text: `ИИ-агент сейчас недоступен (${why}). Отвечаю по своим расчётам:` });
         push({ from: "partner", ...answer(gameRef.current, shown ?? "что заказать") });

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { CanvasTexture, Mesh, MeshStandardMaterial, type Texture } from "three";
 import type { GameState } from "../../engine/types";
 import { Label } from "./Label";
@@ -147,6 +147,13 @@ function House({ name, height, position, hue }: { name: PropName; height: number
     });
     return copy;
   }, [base, hue]);
+  useEffect(
+    () => () =>
+      obj.traverse((o) => {
+        if (o instanceof Mesh && o.material instanceof MeshStandardMaterial) o.material.dispose();
+      }),
+    [obj],
+  );
   return <primitive object={obj} position={position} />;
 }
 

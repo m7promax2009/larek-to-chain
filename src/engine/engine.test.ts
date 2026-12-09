@@ -22,6 +22,7 @@ import {
 import { reconcile, totals } from "./ledger";
 import { advise, answer, applyAdvice } from "./partner";
 import { agentSnapshot, runAgentTool } from "./agent";
+import { AGENT_TOOLS } from "../../api/agent";
 import type { GameState } from "./types";
 
 const must = (r: {
@@ -308,4 +309,11 @@ describe("AI agent tools", () => {
       expect(r.state).toBe(g);
     }
   });
+});
+
+test("every tool the server offers the model is one the client can execute", () => {
+  const g = createGame();
+  for (const t of AGENT_TOOLS) {
+    expect(runAgentTool(g, t.name, { storeId: "s1" }).message).not.toMatch(/Неизвестное действие/);
+  }
 });

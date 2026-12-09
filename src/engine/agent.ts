@@ -19,68 +19,6 @@ import {
 import type { UpgradeId } from "./catalog";
 import type { GameState } from "./types";
 
-/** JSON-schema tool declarations in the Gemini `functionDeclarations` format. */
-export const AGENT_TOOLS = [
-  {
-    name: "restock_all",
-    description:
-      "Пополнить все товары точки до запаса на ~3 дня по адаптивному прогнозу. Если денег мало — всех понемногу.",
-    parameters: {
-      type: "object",
-      properties: { storeId: { type: "string" } },
-      required: ["storeId"],
-    },
-  },
-  {
-    name: "order_goods",
-    description:
-      "Купить у поставщика конкретный товар по текущей оптовой цене.",
-    parameters: {
-      type: "object",
-      properties: {
-        storeId: { type: "string" },
-        sku: { type: "string" },
-        qty: { type: "integer" },
-      },
-      required: ["storeId", "sku", "qty"],
-    },
-  },
-  {
-    name: "set_price",
-    description:
-      "Поставить розничную цену товара (целое число сум, не больше 5× базовой).",
-    parameters: {
-      type: "object",
-      properties: {
-        storeId: { type: "string" },
-        sku: { type: "string" },
-        price: { type: "integer" },
-      },
-      required: ["storeId", "sku", "price"],
-    },
-  },
-  {
-    name: "buy_upgrade",
-    description: `Купить улучшение точки. id: ${UPGRADES.map((u) => `${u.id} (${u.name})`).join(", ")}.`,
-    parameters: {
-      type: "object",
-      properties: { storeId: { type: "string" }, id: { type: "string" } },
-      required: ["storeId", "id"],
-    },
-  },
-  {
-    name: "upgrade_stage",
-    description:
-      "Перейти на следующий этап бизнеса (ларёк → магазин → супермаркет → сеть), если хватает выручки и денег.",
-    parameters: { type: "object", properties: {} },
-  },
-  {
-    name: "open_store",
-    description: "Открыть новую точку (только на этапе «Сеть»).",
-    parameters: { type: "object", properties: {} },
-  },
-] as const;
-
 const refuse = (s: GameState, message: string): Result => ({
   state: s,
   ok: false,

@@ -217,7 +217,7 @@ export function Customers({
   return (
     <>
       {walkers.map((w) => (
-        <Walker key={w.id} data={w} route={route} />
+        <Walker key={`${w.born}:${w.id}`} data={w} route={route} />
       ))}
     </>
   );

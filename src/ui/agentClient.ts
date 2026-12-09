@@ -1,7 +1,7 @@
 // The in-game AI agent loop: the model reads the shop's numbers, calls tools, sees what happened
 // and decides again, up to MAX_ROUNDS times, then reports. Tools run locally through the engine
 // (cause "agent"); /api/agent only forwards one model turn and keeps the key on the server.
-import { AGENT_TOOLS, agentSnapshot, runAgentTool } from "../engine/agent";
+import { agentSnapshot, runAgentTool } from "../engine/agent";
 import type { Result } from "../engine/engine";
 import type { GameState } from "../engine/types";
 
@@ -29,14 +29,16 @@ export interface AgentHooks {
   /** Apply an action through the game store; returns the engine result. */
   act: (fn: (g: GameState) => Result) => Result | null;
   onStep: (step: AgentStep) => void;
+  /** Aborted when the panel unmounts: no more actions on a game the player left. */
+  signal: AbortSignal;
 }
 
-async function modelTurn(contents: Content[]): Promise<Content> {
+async function modelTurn(contents: Content[], signal: AbortSignal): Promise<Content> {
   const res = await fetch("/api/agent", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-    body: JSON.stringify({ contents, tools: AGENT_TOOLS }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
+    body: JSON.stringify({ contents }),
   });
   const data = (await res.json().catch(() => ({}))) as {
     content?: Content;
@@ -72,7 +74,9 @@ export async function runAgent(task: string, hooks: AgentHooks): Promise<void> {
     },
   ];
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const reply = await modelTurn(contents);
+    const reply = await modelTurn(contents, hooks.signal);
+    // A new game (reset / prestige) started while the model was thinking: stop acting on it.
+    if (hooks.signal.aborted || hooks.getState().seed !== state.seed) return;
     // The model's turn goes back verbatim: Gemini 3 needs its thought signatures to continue.
     contents.push(reply);
     const calls = reply.parts.filter((p) => p.functionCall?.name);

@@ -1,6 +1,6 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useGLTF } from "@react-three/drei";
-import { Box3, Mesh, Vector3, type Object3D } from "three";
+import { Box3, Mesh, SkinnedMesh, Vector3, type Object3D } from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 
 /** CC0 models by Quaternius, see public/models/LICENSE.md. */
@@ -77,11 +77,20 @@ export function useProp(name: PropName, height: number): Object3D {
 /** A person with its own skeleton, so every walker can move its legs independently. */
 export function usePerson(model: PersonModel): Object3D {
   const { scene } = useGLTF(url(model));
-  return useMemo(() => {
+  const person = useMemo(() => {
     const copy = cloneSkinned(scene);
     enableShadows(copy);
     return copy;
   }, [scene]);
+  // Each clone owns a skeleton with a GPU bone texture; geometry and materials stay shared.
+  useEffect(
+    () => () =>
+      person.traverse((o) => {
+        if (o instanceof SkinnedMesh) o.skeleton.dispose();
+      }),
+    [person],
+  );
+  return person;
 }
 
 export const preloadWorld = (): void => {
