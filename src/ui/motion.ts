@@ -49,39 +49,21 @@ export function useCountUp<T extends HTMLElement>(
 }
 
 /** Staggered entrance for the main surfaces, once the game has loaded. */
-export function useEntrance(
-  scope: RefObject<HTMLElement | null>,
-  ready: boolean,
-): void {
+export function useEntrance(scope: RefObject<HTMLElement | null>, ready: boolean): void {
   useGSAP(
     () => {
       if (!ready || reducedMotion()) return;
+      // Explicit end values + clearProps: buttons have CSS transform transitions that would
+      // otherwise be read back as the "end" of a from() tween and leave them shifted.
+      const end = { x: 0, y: 0, scale: 1, opacity: 1, clearProps: "transform,opacity" };
       gsap
         .timeline({ defaults: { ease: "power3.out" } })
-        .from(".hud", { y: -24, opacity: 0, duration: 0.6 })
-        .from(
-          ".rail__btn",
-          { x: -18, opacity: 0, stagger: 0.04, duration: 0.4 },
-          0.15,
-        )
-        .from(".stage", { scale: 0.97, opacity: 0, duration: 0.8 }, 0.1)
-        .from(
-          ".dock > *",
-          {
-            y: 20,
-            opacity: 0,
-            stagger: 0.05,
-            duration: 0.45,
-            ease: "back.out(2)",
-          },
-          0.45,
-        )
-        .from(".partner", { x: 30, opacity: 0, duration: 0.6 }, 0.25)
-        .from(
-          ".kpis > *",
-          { y: 10, opacity: 0, stagger: 0.05, duration: 0.4 },
-          0.3,
-        );
+        .fromTo(".hud", { y: -24, opacity: 0 }, { ...end, duration: 0.6 })
+        .fromTo(".rail__btn", { x: -18, opacity: 0 }, { ...end, stagger: 0.04, duration: 0.4 }, 0.15)
+        .fromTo(".stage", { scale: 0.97, opacity: 0 }, { ...end, duration: 0.8 }, 0.1)
+        .fromTo(".dock > *", { y: 20, opacity: 0 }, { ...end, stagger: 0.05, duration: 0.45, ease: "back.out(2)" }, 0.45)
+        .fromTo(".partner", { x: 30, opacity: 0 }, { ...end, duration: 0.6 }, 0.25)
+        .fromTo(".kpis > *", { y: 10, opacity: 0 }, { ...end, stagger: 0.05, duration: 0.4 }, 0.3);
     },
     { scope, dependencies: [ready] },
   );

@@ -42,7 +42,7 @@ const url = (file: string): string => `${BASE}${file}.glb`;
 const BY_PERSONA: Record<string, readonly PersonModel[]> = {
   student: ["p_men_Casual2", "p_women_Casual"],
   accountant: ["p_women_Formal", "p_men_Suit"],
-  grandpa: ["p_men_Farmer"],
+  grandpa: ["p_men_Farmer", "p_men_Worker", "p_men_Casual"],
   mom: ["p_women_Casual", "p_women_Worker"],
   office: ["p_men_Suit", "p_women_Suit"],
   tourist: ["p_men_Casual", "p_men_Worker"],

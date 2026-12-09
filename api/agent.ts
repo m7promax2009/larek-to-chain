@@ -2,8 +2,9 @@
 // the browser never sees it. The agent loop itself runs in the browser, where the game state lives:
 // this function only forwards one model turn, with a fixed system prompt and an allow-listed tool set.
 
-const MODEL = "gemini-3.5-flash";
-const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
+/** On a 429 (free-tier per-minute quota) the next model takes the same turn; each has its own quota. */
+const MODELS = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+const endpoint = (model: string): string => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 // The server owns the tool set; the client only executes the calls (src/engine/agent.ts → runAgentTool).
 /** JSON-schema tool declarations in the Gemini `functionDeclarations` format. */
 export const AGENT_TOOLS = [
@@ -172,26 +173,32 @@ export async function POST(request: Request): Promise<Response> {
   const limited = rateLimited(ip, Date.now());
   if (limited) return json(429, { error: limited });
 
+  const payload = JSON.stringify({
+    system_instruction: { parts: [{ text: SYSTEM }] },
+    contents,
+    tools: [{ functionDeclarations: AGENT_TOOLS }],
+    generationConfig: { maxOutputTokens: 1200, temperature: 0.4, thinkingConfig: { thinkingLevel: "low" } },
+  });
+  const deadline = AbortSignal.timeout(TIMEOUT_MS);
   try {
-    const res = await fetch(ENDPOINT, {
-      method: "POST",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: SYSTEM }] },
-        contents,
-        tools: [{ functionDeclarations: AGENT_TOOLS }],
-        generationConfig: { maxOutputTokens: 1200, temperature: 0.4, thinkingConfig: { thinkingLevel: "low" } },
-      }),
-    });
-    if (!res.ok) {
-      console.error("gemini error", res.status, (await res.text()).slice(0, 300));
-      return json(res.status === 429 ? 429 : 502, { error: res.status === 429 ? "ИИ перегружен — попробуйте позже" : "ИИ временно недоступен" });
+    for (const model of MODELS) {
+      const res = await fetch(endpoint(model), {
+        method: "POST",
+        signal: deadline,
+        headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+        body: payload,
+      });
+      if (res.status === 429) continue;
+      if (!res.ok) {
+        console.error("gemini error", model, res.status, (await res.text()).slice(0, 300));
+        return json(502, { error: "ИИ временно недоступен" });
+      }
+      const data = (await res.json()) as { candidates?: { content?: unknown }[] };
+      const content = data.candidates?.[0]?.content;
+      if (!isContent(content)) return json(502, { error: "Пустой ответ ИИ" });
+      return json(200, { content });
     }
-    const data = (await res.json()) as { candidates?: { content?: unknown }[] };
-    const content = data.candidates?.[0]?.content;
-    if (!isContent(content)) return json(502, { error: "Пустой ответ ИИ" });
-    return json(200, { content });
+    return json(429, { error: "ИИ перегружен — попробуйте через минуту" });
   } catch (e: unknown) {
     const timeout = e instanceof Error && e.name === "TimeoutError";
     console.error("gemini fetch failed", e instanceof Error ? e.message : e);
