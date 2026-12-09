@@ -29,5 +29,6 @@ export const CAUSE_LABEL: Record<Cause, string> = {
   sim: "Симуляция",
   auto: "Автоматизация",
   partner: "Совет партнёра",
+  agent: "ИИ-агент",
   event: "Событие",
 };

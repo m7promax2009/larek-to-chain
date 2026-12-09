@@ -17,7 +17,7 @@ export type OpType =
   | "withdrawal" // owner takes money: cash −, ownerPocket +
   | "price_change"; // sell price changed: nothing moves
 
-export type Cause = "manual" | "sim" | "auto" | "partner" | "event";
+export type Cause = "manual" | "sim" | "auto" | "partner" | "agent" | "event";
 
 /** Why a customer did not get an item. Only out_of_stock and queue count as unmet demand for the forecast. */
 export type LostReason = "out_of_stock" | "too_expensive" | "queue";

@@ -21,6 +21,8 @@ import {
 } from "./engine";
 import { reconcile, totals } from "./ledger";
 import { advise, answer, applyAdvice } from "./partner";
+import { agentSnapshot, runAgentTool } from "./agent";
+import { AGENT_TOOLS } from "../../api/agent";
 import type { GameState } from "./types";
 
 const must = (r: {
@@ -278,3 +280,40 @@ describe('market events', () => {
     expect(wholesalePrice(after, 'water')).toBe(Math.round((productBySku('water').buyPrice * after.market.mult.water) / 100) * 100)
   })
 })
+
+describe("AI agent tools", () => {
+  test("a model tool call runs through the engine, is logged as the agent and the ledger still reconciles", () => {
+    const g = createGame();
+    const restocked = must(runAgentTool(g, "restock_all", { storeId: "s1" }));
+    const sku = Object.keys(restocked.stores[0].stock)[0];
+    const priced = must(runAgentTool(restocked, "set_price", { storeId: "s1", sku, price: productBySku(sku).basePrice + 500 }));
+    const agentOps = priced.ops.filter((o) => o.cause === "agent");
+    expect(agentOps.some((o) => o.type === "delivery")).toBe(true);
+    expect(agentOps.at(-1)!.type).toBe("price_change");
+    expect(agentOps.find((o) => o.type === "delivery")!.note).toMatch(/^ИИ-агент: /);
+    expect(reconcile(priced).ok).toBe(true);
+    expect(agentSnapshot(priced)).toMatch(/Точка s1/);
+  });
+
+  test("untrusted arguments are refused and the state is left untouched", () => {
+    const g = createGame();
+    for (const [name, args] of [
+      ["restock_all", { storeId: "nope" }],
+      ["order_goods", { storeId: "s1", sku: "caviar", qty: 5 }],
+      ["order_goods", { storeId: "s1", sku: Object.keys(g.stores[0].stock)[0], qty: 2.5 }],
+      ["buy_upgrade", { storeId: "s1", id: "__proto__" }],
+      ["drop_table", {}],
+    ] as const) {
+      const r = runAgentTool(g, name, args as Record<string, unknown>);
+      expect(r.ok).toBe(false);
+      expect(r.state).toBe(g);
+    }
+  });
+});
+
+test("every tool the server offers the model is one the client can execute", () => {
+  const g = createGame();
+  for (const t of AGENT_TOOLS) {
+    expect(runAgentTool(g, t.name, { storeId: "s1" }).message).not.toMatch(/Неизвестное действие/);
+  }
+});
