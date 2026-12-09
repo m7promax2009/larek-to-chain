@@ -178,12 +178,15 @@ export const orderGoods = (
     sku,
     qty,
     cause,
-    cause === "partner" ? "Совет партнёра: " : "",
+    whyOf(cause),
   );
   return { state: d, ok: op.type === "delivery", message: op.note };
 };
 
 /** Days of stock that «Пополнить склад» buys, using the adaptive forecast. */
+const whyOf = (cause: Cause): string =>
+  cause === "partner" ? "Совет партнёра: " : cause === "agent" ? "ИИ-агент: " : "";
+
 export const RESTOCK_DAYS = 3
 
 /**
@@ -203,7 +206,7 @@ export const restockAll = (s: GameState, storeId: string, cause: Cause = 'manual
   const share = Math.min(1, Math.max(0, d.cash) / total)
   const scaled = needs.map((n) => ({ ...n, qty: Math.floor(n.qty * share) })).filter((n) => n.qty > 0)
   if (!scaled.length) return { state: s, ok: false, message: `Не хватает денег: нужно ${fmt(total)}, в кассе ${fmt(d.cash)}` }
-  const ops = scaled.map((n) => orderInto(d, storeId, n.sku, n.qty, cause, cause === 'partner' ? 'Совет партнёра: ' : ''))
+  const ops = scaled.map((n) => orderInto(d, storeId, n.sku, n.qty, cause, whyOf(cause)))
   const spent = -ops.reduce((sum, o) => sum + o.cashDelta, 0)
   const partial = share < 1 ? ` Денег хватило на ${Math.round(share * 100)}% — взяли каждого товара понемногу.` : ''
   return { state: d, ok: true, message: `Пополнено ${ops.length} товаров на ${fmt(spent)} — запас на ~${RESTOCK_DAYS} дня по прогнозу.${partial}` }
@@ -501,7 +504,7 @@ const applyStage = (d: GameState, stage: number): void => {
   }
 };
 
-export const upgradeStage = (s: GameState): Result => {
+export const upgradeStage = (s: GameState, cause: Cause = "manual"): Result => {
   const next = STAGES[s.stage].next;
   if (!next)
     return { state: s, ok: false, message: "Вы уже на последнем этапе" };
@@ -519,7 +522,7 @@ export const upgradeStage = (s: GameState): Result => {
     type: "expansion",
     storeId: d.stores[0].id,
     cashDelta: -next.cost,
-    cause: "manual",
+    cause,
     note: `Переход: ${STAGES[target].name}`,
   });
   applyStage(d, target);
@@ -532,7 +535,7 @@ export const upgradeStage = (s: GameState): Result => {
   };
 };
 
-export const openStore = (s: GameState): Result => {
+export const openStore = (s: GameState, cause: Cause = "manual"): Result => {
   const stage = STAGES[s.stage];
   if (s.stores.length >= stage.maxStores)
     return {
@@ -552,7 +555,7 @@ export const openStore = (s: GameState): Result => {
     type: "expansion",
     storeId: store.id,
     cashDelta: -NEW_STORE_COST,
-    cause: "manual",
+    cause,
     note: `Открыт филиал «${store.name}» (${store.district})`,
   });
   return {

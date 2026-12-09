@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { STAGES } from "./engine/catalog";
 import {
   empireValue,
@@ -13,6 +13,10 @@ import type { GameState } from "./engine/types";
 import { AdaptationTab } from "./ui/AdaptationTab";
 import { AutomationTab } from "./ui/AutomationTab";
 import { ChallengeCard } from "./ui/ChallengeCard";
+import { Drawer } from "./ui/Drawer";
+import { StageUp, Toast } from "./ui/Effects";
+import { useEntrance } from "./ui/motion";
+import { Kpi } from "./ui/Kpi";
 import { FinanceTab } from "./ui/FinanceTab";
 import { GrowthTab } from "./ui/GrowthTab";
 import { Intro } from "./ui/Intro";
@@ -22,24 +26,23 @@ import { PartnerPanel } from "./ui/PartnerPanel";
 import { Scene } from "./ui/Scene";
 import { ShopTab } from "./ui/ShopTab";
 import { UpgradesTab } from "./ui/UpgradesTab";
-import { money, short } from "./ui/format";
 import { isMuted, setMuted, sfx } from "./ui/sound";
 import { useLiveDay } from "./ui/useLiveDay";
 import { readLocal, writeLocal } from "./ui/storage";
 import { useGame } from "./useGame";
 
-const TABS = [
-  { id: "shop", label: "📦 Склад и цены" },
-  { id: "upgrades", label: "🛠 Улучшения" },
-  { id: "growth", label: "🚀 Развитие" },
-  { id: "news", label: "📰 Новости и рынок" },
-  { id: "finance", label: "💰 Финансы и сверка" },
-  { id: "ops", label: "🧾 Операции" },
-  { id: "auto", label: "⚙️ Автоматизация" },
-  { id: "adapt", label: "🧠 Адаптация" },
+const SECTIONS = [
+  { id: "shop", icon: "📦", label: "Склад", title: "Склад и цены", sub: "Остатки, закупка по живым оптовым ценам, цены на полке" },
+  { id: "upgrades", icon: "🛠", label: "Улучшения", title: "Улучшения", sub: "Полки, кассы, реклама, ночная смена — видны в 3D" },
+  { id: "growth", icon: "🚀", label: "Рост", title: "Развитие", sub: "Ларёк → магазин → супермаркет → сеть, престиж" },
+  { id: "news", icon: "📰", label: "Рынок", title: "Новости и рынок", sub: "События города, оптовые цены, покупатели" },
+  { id: "finance", icon: "💰", label: "Финансы", title: "Финансы и сверка", sub: "Прибыль по категориям и сверка кассы с журналом" },
+  { id: "ops", icon: "🧾", label: "Журнал", title: "Журнал операций", sub: "Каждая операция: поиск, фильтры, итоги" },
+  { id: "auto", icon: "⚙️", label: "Авто", title: "Автоматизация", sub: "Правила автозаказа, которые срабатывают сами" },
+  { id: "adapt", icon: "🧠", label: "Адаптация", title: "Адаптация спроса", sub: "Как прогноз учится на продажах; сброс" },
 ] as const;
 
-type TabId = (typeof TABS)[number]["id"];
+type SectionId = (typeof SECTIONS)[number]["id"];
 
 const INTRO_KEY = "larek:intro-seen";
 const DAY_START_HOUR = 8;
@@ -80,7 +83,7 @@ export function App() {
     resetGame,
     addToHall,
   } = useGame();
-  const [tab, setTab] = useState<TabId>("shop");
+  const [section, setSection] = useState<SectionId | null>(null);
   const [storeId, setStoreId] = useState("s1");
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
@@ -88,6 +91,9 @@ export function App() {
   const [intro, setIntro] = useState(
     () => readLocal(INTRO_KEY) !== "1",
   );
+  const closeSection = useCallback(() => setSection(null), []);
+  const appRef = useRef<HTMLDivElement>(null);
+  useEntrance(appRef, game !== null);
   const fraction = useLiveDay(game, { act, update }, playing && !intro, speed);
   useSounds(game);
 
@@ -104,6 +110,7 @@ export function App() {
   const stage = STAGES[game.stage];
   const today = totals(opsSince(game.ops, game.day));
   const events = activeEvents(game);
+  const active = SECTIONS.find((x) => x.id === section);
   const closeIntro = (): void => {
     writeLocal(INTRO_KEY, "1");
     setIntro(false);
@@ -123,7 +130,8 @@ export function App() {
   };
 
   return (
-    <div className="app">
+    <div className="app" ref={appRef}>
+      <StageUp stage={game.stage} name={stage.name} icon={stage.icon} />
       <header className="hud">
         <div className="brand">
           <span className="brand__icon" aria-hidden>
@@ -150,28 +158,11 @@ export function App() {
           </span>
         </div>
         <dl className="kpis">
-          <div className={`kpi kpi--cash ${game.cash < 0 ? "kpi--bad" : ""}`}>
-            <dt>Касса</dt>
-            <dd title={money(game.cash)}>{short(game.cash)}</dd>
-          </div>
-          <div className="kpi">
-            <dt>Выручка сегодня</dt>
-            <dd title={money(today.revenue)}>{short(today.revenue)}</dd>
-          </div>
-          <div className="kpi">
-            <dt>Довольны / все</dt>
-            <dd>
-              {today.happy} / {today.customers}
-            </dd>
-          </div>
-          <div className="kpi">
-            <dt>Лояльность</dt>
-            <dd>{Math.round(store.loyalty)}</dd>
-          </div>
-          <div className="kpi kpi--pocket">
-            <dt>Карман владельца</dt>
-            <dd title={money(game.ownerPocket)}>{short(game.ownerPocket)}</dd>
-          </div>
+          <Kpi label="Касса" value={game.cash} tone={game.cash < 0 ? "bad" : "cash"} />
+          <Kpi label="Выручка сегодня" value={today.revenue} />
+          <Kpi label="Довольны / все" text={`${today.happy} / ${today.customers}`} />
+          <Kpi label="Лояльность" text={String(Math.round(store.loyalty))} />
+          <Kpi label="Карман владельца" value={game.ownerPocket} tone="pocket" />
         </dl>
         <div className="hud__tools">
           <button
@@ -205,122 +196,123 @@ export function App() {
         </div>
       )}
 
-      <div className="stage-row">
-        <div className="stage-main">
-          {game.stores.length > 1 && (
-            <nav className="store-tabs" aria-label="Точки сети">
-              {game.stores.map((s) => (
-                <button
-                  key={s.id}
-                  className={s.id === store.id ? "is-active" : ""}
-                  onClick={() => setStoreId(s.id)}
-                  aria-current={s.id === store.id}
-                >
-                  {s.name}
-                  <small>{s.district}</small>
-                </button>
-              ))}
-            </nav>
-          )}
+      <div className="workspace">
+        <nav className="rail" aria-label="Управление магазином">
+          {SECTIONS.map((x) => (
+            <button
+              key={x.id}
+              className={section === x.id ? "is-active" : ""}
+              onClick={() => setSection(x.id)}
+              aria-current={section === x.id}
+              title={x.title}
+            >
+              <span aria-hidden>{x.icon}</span>
+              {x.label}
+            </button>
+          ))}
+        </nav>
+
+        <section className="stage" aria-label="Магазин">
           <Scene
             game={game}
             store={store}
             fraction={fraction}
-            onSelectStore={setStoreId} />
-            <div className="actionbar">
-              <button
-                className={`btn btn--play ${playing ? "is-on" : ""}`}
-                onClick={() => setPlaying(!playing)}
-              >
-                {playing ? "⏸ Пауза" : "▶ Начать день"}
-              </button>
-              <button
-                className="btn btn--ghost"
-                onClick={() => setSpeed(speed === 1 ? 3 : 1)}
-                title="Скорость живого дня"
-                aria-label={`Скорость ×${speed}`}
-              >
-                ×{speed}
-              </button>
-              <button
-                className="btn"
-                onClick={() => act((g) => restockAll(g, store.id))}
-              >
-                🚚 Пополнить
-              </button>
-              <button
-                className="btn"
-                onClick={() => act((g) => serveWalkIn(g, store.id))}
-              >
-                🧍 Покупатель
-              </button>
-              <button
-                className="btn"
-                onClick={() => act((g) => simulateDays(g, 1))}
-              >
-                🌙 Закрыть день
-              </button>
-              <button
-                className="btn btn--ghost"
-                onClick={() => act((g) => simulateDays(g, 7))}
-                title="Прожить 7 дней сразу"
-              >
-                ⏩ 7 дней
-              </button>
-            </div>
-          
-          <div className="strip">
+            onSelectStore={setStoreId}
+          />
+          <div className="stage__top">
+            {game.stores.length > 1 && (
+              <nav className="store-tabs" aria-label="Точки сети">
+                {game.stores.map((s) => (
+                  <button
+                    key={s.id}
+                    className={s.id === store.id ? "is-active" : ""}
+                    onClick={() => setStoreId(s.id)}
+                    aria-current={s.id === store.id}
+                  >
+                    {s.name}
+                    <small>{s.district}</small>
+                  </button>
+                ))}
+              </nav>
+            )}
             <ChallengeCard game={game} />
-            <div className="ticker" aria-label="Новости">
-              {events.length ? (
-                events.map((e) => (
+            {events.length > 0 && (
+              <div className="ticker" aria-label="Новости">
+                {events.map((e) => (
                   <span key={e.id} className="ticker__item">
                     📰 <b>{e.title}</b> — {e.text}
                   </span>
-                ))
-              ) : (
-                <span className="muted">
-                  📰 В городе спокойно. Оптовые цены — во вкладке «Новости и
-                  рынок».
-                </span>
-              )}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
-        </div>
+          <div className="dock">
+            <button
+              className={`btn btn--play ${playing ? "is-on" : ""}`}
+              onClick={() => setPlaying(!playing)}
+            >
+              {playing ? "⏸ Пауза" : "▶ Начать день"}
+            </button>
+            <button
+              className="btn btn--ghost"
+              onClick={() => setSpeed(speed === 1 ? 3 : 1)}
+              title="Скорость живого дня"
+              aria-label={`Скорость ×${speed}`}
+            >
+              ×{speed}
+            </button>
+            <span className="dock__sep" aria-hidden />
+            <button
+              className="btn"
+              onClick={() => act((g) => restockAll(g, store.id))}
+            >
+              🚚 Пополнить
+            </button>
+            <button
+              className="btn"
+              onClick={() => act((g) => serveWalkIn(g, store.id))}
+            >
+              🧍 Покупатель
+            </button>
+            <button
+              className="btn"
+              onClick={() => act((g) => simulateDays(g, 1))}
+            >
+              🌙 Закрыть день
+            </button>
+            <button
+              className="btn btn--ghost"
+              onClick={() => act((g) => simulateDays(g, 7))}
+              title="Прожить 7 дней сразу"
+            >
+              ⏩ 7 дней
+            </button>
+          </div>
+        </section>
+
         <PartnerPanel game={game} act={act} />
       </div>
 
-      <nav className="tabs" aria-label="Разделы">
-        {TABS.map((x) => (
-          <button
-            key={x.id}
-            className={tab === x.id ? "is-active" : ""}
-            onClick={() => setTab(x.id)}
-            aria-current={tab === x.id}
-          >
-            {x.label}
-          </button>
-        ))}
-      </nav>
-
-      <main>
-        {tab === "shop" && <ShopTab game={game} store={store} act={act} />}
-        {tab === "upgrades" && (
-          <UpgradesTab game={game} store={store} act={act} />
-        )}
-        {tab === "growth" && (
-          <GrowthTab game={game} act={act} hall={hall} onPrestige={prestige} />
-        )}
-        {tab === "news" && <NewsTab game={game} />}
-        {tab === "finance" && <FinanceTab game={game} act={act} />}
-        {tab === "ops" && <OpsTab game={game} />}
-        {tab === "auto" && (
-          <AutomationTab game={game} act={act} update={update} />
-        )}
-        {tab === "adapt" && (
-          <AdaptationTab game={game} store={store} act={act} />
-        )}
-      </main>
+      {active && (
+        <Drawer title={active.title} subtitle={active.sub} onClose={closeSection}>
+          {active.id === "shop" && <ShopTab game={game} store={store} act={act} />}
+          {active.id === "upgrades" && (
+            <UpgradesTab game={game} store={store} act={act} />
+          )}
+          {active.id === "growth" && (
+            <GrowthTab game={game} act={act} hall={hall} onPrestige={prestige} />
+          )}
+          {active.id === "news" && <NewsTab game={game} />}
+          {active.id === "finance" && <FinanceTab game={game} act={act} />}
+          {active.id === "ops" && <OpsTab game={game} />}
+          {active.id === "auto" && (
+            <AutomationTab game={game} act={act} update={update} />
+          )}
+          {active.id === "adapt" && (
+            <AdaptationTab game={game} store={store} act={act} />
+          )}
+        </Drawer>
+      )}
 
       <footer className="foot">
         <span>
@@ -349,12 +341,9 @@ export function App() {
 
       <div className="toasts" aria-live="polite">
         {toasts.map((x) => (
-          <div
-            key={x.id}
-            className={`toast ${x.ok ? "toast--ok" : "toast--bad"}`}
-          >
+          <Toast key={x.id} ok={x.ok}>
             {x.text}
-          </div>
+          </Toast>
         ))}
       </div>
     </div>
